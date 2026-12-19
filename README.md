@@ -123,9 +123,10 @@ lib/
     notifications.dart     届く通知の組み立て（今日の分と、端末に予約する1週間分）
     catalog.dart           初期ジャンル、家事のひな形、色
   data/                  保存の形（JSON）、まとまりごとの保存（app_repository.dart）、前の版からの引き継ぎ、バックアップのファイル
-  state/app_store.dart   状態の管理と保存
+  state/                 状態の管理（app_store.dart が土台。操作は store_family / store_chores / store_shopping / store_messages / store_settings に分割）
   notify/                端末の通知（許可、予約の入れ替え、テスト通知）
   ui/                    画面（home / shopping / chores / report / messages / settings / onboarding）
+                         ホームは home_screen.dart と、部品ごとの home_header / home_cheer_card / home_summary_card / home_day_section / home_filter_banner
 test/                    くり返し・状態管理・通知・画面操作のテスト
 tool/                    画面の画像、アイコン、フォントを作り直すスクリプト
 ```
