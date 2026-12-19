@@ -137,9 +137,11 @@ tool/                    画面の画像、アイコン、フォントを作り�
 ```sh
 flutter analyze --no-fatal-infos
 flutter test                              # テスト
-flutter test tool/screenshots_test.dart   # docs/screenshots の画像を作り直す
+flutter test tool/screenshots_test.dart   # 画面の画像を、見本（docs/screenshots）と見比べる
+flutter test --update-goldens tool/screenshots_test.dart   # 見本を作り直す（画面を意図して変えたとき）
 python3 tool/make_icons.py                # アイコンを作り直す（Pillow が必要）
 ```
 
+- 画面の画像は CI でも見本と見比べます。画面を変えたら見本を作り直し、変わった画像を目で確かめてからコミットします。食い違ったときは `tool/failures/` に「見本・今回・ちがい」の画像が出ます（CI では Artifacts の `screenshot-failures`）。
 - 文字は [Zen Maru Gothic](https://fonts.google.com/specimen/Zen+Maru+Gothic)（SIL Open Font License、`assets/fonts/OFL.txt`）を同梱しています。容量を抑えるため、よく使う文字（JIS 第1水準の漢字とかな・記号）だけに絞っています。絞り直すときは `python3 tool/subset_font.py <元のフォントのフォルダ> assets/fonts`。
 - 画面には絵文字を使わず、アイコンで統一しています（どの端末でも同じ見た目にするため）。

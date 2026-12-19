@@ -29,6 +29,15 @@ jobs:
       # 新しい Flutter で増える「非推奨」のお知らせ（info）では止めない。警告とエラーでは止まる。
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      # 画面の画像を見本（docs/screenshots）と見比べる。意図しない見た目の変化で止まる。
+      - run: flutter test tool/screenshots_test.dart
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshot-failures
+          path: tool/failures
+          if-no-files-found: ignore
+          retention-days: 14
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
