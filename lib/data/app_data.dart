@@ -93,7 +93,11 @@ class AppData {
 AppData decodeAppData(String raw) {
   final Object? decoded = jsonDecode(raw);
   if (decoded is! Map) throw const FormatException('データの形が違います');
-  final j = decoded.cast<String, dynamic>();
+  return appDataFromJson(decoded.cast<String, dynamic>());
+}
+
+/// [AppData.toJson] の形の Map からデータを復元する。
+AppData appDataFromJson(Map<String, dynamic> j) {
   final version = j['version'] is num ? (j['version'] as num).toInt() : 1;
   if (version > currentDataVersion) {
     throw const FormatException('新しいバージョンのアプリで作られたデータです');

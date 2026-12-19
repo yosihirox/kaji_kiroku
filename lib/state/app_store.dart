@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../data/app_data.dart';
+import '../data/app_repository.dart';
 import '../data/storage.dart';
 import '../domain/agenda.dart';
 import '../domain/catalog.dart';
@@ -25,17 +26,14 @@ class ShoppingTrip {
 }
 
 class AppStore extends ChangeNotifier {
-  AppStore(this._storage, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
-
-  static const storageKey = 'state_v2';
-  static const legacyStorageKey = 'state_v1';
-  static const brokenBackupKey = 'state_v2_broken';
+  AppStore(KeyValueStorage storage, {DateTime Function()? clock})
+    : _repository = AppRepository(storage),
+      _clock = clock ?? DateTime.now;
 
   /// 買った品物の履歴を残す件数。
   static const _boughtHistoryLimit = 400;
 
-  final KeyValueStorage _storage;
+  final AppRepository _repository;
   final DateTime Function() _clock;
   final _random = Random();
   var _seq = 0;
@@ -47,37 +45,15 @@ class AppStore extends ChangeNotifier {
 
   // ---- 読み込みと保存 ----
 
-  /// 保存してあるデータを読む。0.1 のデータしかなければ引き継ぐ。
+  /// 保存してあるデータを読む。前の版の形（全部が1つの文字列）なら引き継ぐ。
   Future<void> load() async {
-    String? raw;
-    var fromLegacy = false;
-    try {
-      raw = await _storage.read(storageKey);
-      if (raw == null) {
-        raw = await _storage.read(legacyStorageKey);
-        fromLegacy = raw != null;
-      }
-    } catch (_) {
-      raw = null; // 保存先が使えない環境では、空の状態から始める。
-    }
-    var migrated = false;
-    if (raw != null) {
-      try {
-        _data = decodeAppData(raw);
-        migrated = fromLegacy;
-      } catch (_) {
-        // 読めないデータは別の場所に残して、空の状態から始める。
-        try {
-          await _storage.write(brokenBackupKey, raw);
-        } catch (_) {}
-        _data = AppData();
-      }
-    }
+    final loaded = await _repository.load();
+    _data = loaded.data;
     _lastToday = today;
     _agenda = null;
     notifyListeners();
     // 前の版から引き継いだデータは、すぐに新しい形で保存しておく。
-    if (migrated) _save();
+    if (loaded.migrated) _save();
   }
 
   /// 保存が終わるまで待つ（テスト用）。
@@ -90,10 +66,12 @@ class AppStore extends ChangeNotifier {
   }
 
   void _save() {
-    final snapshot = _data.encode();
+    // いまの中身は、ここで写し取っておく（書き込みは前の保存が終わってから）。
+    final writes = _repository.prepare(_data);
+    if (writes.isEmpty) return;
     _saving = _saving.then((_) async {
       try {
-        await _storage.write(storageKey, snapshot);
+        await _repository.commit(writes);
       } catch (_) {
         // 保存に失敗しても、画面の操作は続けられるようにする。
       }

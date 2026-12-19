@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 abstract class KeyValueStorage {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+  Future<void> remove(String key);
 }
 
 /// 端末内（SharedPreferences）に保存する。
@@ -20,6 +21,10 @@ class PrefsStorage implements KeyValueStorage {
   @override
   Future<void> write(String key, String value) async =>
       (await SharedPreferences.getInstance()).setString(key, value);
+
+  @override
+  Future<void> remove(String key) async =>
+      (await SharedPreferences.getInstance()).remove(key);
 }
 
 /// メモリにだけ持つ保存先。テストや、端末に保存できないときの代わりに使う。
@@ -33,4 +38,7 @@ class MemoryStorage implements KeyValueStorage {
 
   @override
   Future<void> write(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> remove(String key) async => values.remove(key);
 }
