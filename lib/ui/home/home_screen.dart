@@ -261,11 +261,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       icon: const Icon(Icons.bolt_rounded, size: 20),
                       label: const Text('やったことを記録'),
                     ),
-                    TextButton.icon(
-                      onPressed: () => showAddChoreSheet(context),
-                      icon: const Icon(Icons.add_rounded, size: 20),
-                      label: const Text('家事を追加'),
-                    ),
                   ],
                 ),
               ],
