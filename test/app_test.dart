@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kaji_kiroku/app.dart';
+import 'package:kaji_kiroku/data/backup_files.dart';
 import 'package:kaji_kiroku/data/storage.dart';
 import 'package:kaji_kiroku/domain/catalog.dart';
 import 'package:kaji_kiroku/domain/dates.dart';
@@ -811,6 +812,55 @@ void main() {
     }
   });
 
+  testWidgets('バックアップをファイルに保存し、そのファイルから元に戻せる', (tester) async {
+    final files = _FakeBackupFiles();
+    final original = backupFiles;
+    backupFiles = files;
+    addTearDown(() => backupFiles = original);
+
+    final store = await _readyStore();
+    final choreCount = store.chores.length;
+    await _pumpApp(tester, store);
+    await _openTab(tester, '設定');
+
+    Future<void> tapTile(String title) async {
+      await tester.dragUntilVisible(
+        find.text(title),
+        find.byType(ListView).last,
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+
+    await tapTile('バックアップをファイルに保存');
+    expect(files.saved.keys.single, 'kaji-kiroku-backup-20261111.json');
+    final content = files.saved.values.single;
+
+    // 保存のあとで家事を消しても、ファイルから戻せる。
+    for (final c in store.chores) {
+      store.deleteChore(c.id);
+    }
+    await tester.pumpAndSettle();
+    expect(store.chores, isEmpty);
+
+    files.toPick = PickedBackup(name: 'backup.json', content: content);
+    await tapTile('バックアップのファイルを読み込む');
+    expect(find.textContaining('「backup.json」を読み込みます'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '読み込む'));
+    await tester.pumpAndSettle();
+    expect(store.chores.length, choreCount);
+
+    // バックアップではないファイルは、いまのデータを変えない。
+    files.toPick = const PickedBackup(name: 'photo.txt', content: 'これは違う');
+    await tapTile('バックアップのファイルを読み込む');
+    await tester.tap(find.widgetWithText(FilledButton, '読み込む'));
+    await tester.pumpAndSettle();
+    expect(store.chores.length, choreCount);
+    expect(find.textContaining('読み込めませんでした'), findsOneWidget);
+  });
+
   testWidgets('通知の設定で、許可してからテスト通知を送れる', (tester) async {
     final store = await _readyStore();
     final notifier = _BrowserLikeNotifier();
@@ -845,6 +895,21 @@ void main() {
     sync.dispose();
     await tester.pump(const Duration(seconds: 4));
   });
+}
+
+/// 保存した中身を覚えておき、えらぶと [toPick] を返す窓口。
+class _FakeBackupFiles implements BackupFiles {
+  final saved = <String, String>{};
+  PickedBackup? toPick;
+
+  @override
+  Future<bool> save(String name, String content, {Rect? origin}) async {
+    saved[name] = content;
+    return true;
+  }
+
+  @override
+  Future<PickedBackup?> pick() async => toPick;
 }
 
 /// ブラウザ版のように、予約はできず、ボタンを押すと許可される窓口。
