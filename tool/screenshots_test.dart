@@ -15,6 +15,8 @@ import 'package:kaji_kiroku/app.dart';
 import 'package:kaji_kiroku/data/storage.dart';
 import 'package:kaji_kiroku/domain/models.dart';
 import 'package:kaji_kiroku/domain/recurrence.dart';
+import 'package:kaji_kiroku/notify/notice_sync.dart';
+import 'package:kaji_kiroku/notify/notifier.dart';
 import 'package:kaji_kiroku/state/app_store.dart';
 
 const _size = Size(390, 844);
@@ -181,6 +183,14 @@ Future<AppStore> _seed({Appearance appearance = Appearance.light}) async {
   return store;
 }
 
+/// 許可済みのスマホアプリ版として見せるだけで、何も出さない窓口。
+class _GrantedNotifier extends NoNotifier {
+  const _GrantedNotifier();
+
+  @override
+  bool get canSchedule => true;
+}
+
 void main() {
   final boundaryKey = GlobalKey();
 
@@ -191,7 +201,15 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: boundaryKey,
-        child: KajiApp(store: store),
+        // 通知は、スマホアプリ版で許可した状態の見た目にする。
+        child: KajiApp(
+          store: store,
+          notices: NoticeSync(
+            store,
+            const _GrantedNotifier(),
+            initial: NotifyPermission.granted,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();

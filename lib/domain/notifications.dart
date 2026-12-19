@@ -118,3 +118,54 @@ List<PlannedNotice> planNotices({
   notices.sort((a, b) => a.minutes.compareTo(b.minutes));
   return notices;
 }
+
+/// 日時まで決まった、予約する通知1件。
+class ScheduledNotice {
+  const ScheduledNotice({required this.at, required this.notice});
+
+  /// 届く日時（端末の時刻）。
+  final DateTime at;
+  final PlannedNotice notice;
+}
+
+/// [now] より後に届く通知を、[agenda] に入っている日数分（今日から1週間）組み立てる。
+///
+/// 端末に予約するための一覧。家事を完了したり設定を変えたりするたびに作り直して、
+/// 予約を入れ替える。明日以降の分は「その日の予定がまだ終わっていない」前提の内容に
+/// なるので、アプリを開くたびに最新の内容に置き換わる。
+///
+/// メッセージは届いたその場で知らせるものなので、ここには入れない。
+/// iOS は予約できる通知が 64 件までなので、[limit] 件で打ち切る（近い順）。
+List<ScheduledNotice> planSchedule({
+  required Agenda agenda,
+  required NotificationSettings settings,
+  required String? memberId,
+  required DateTime now,
+  int limit = 48,
+}) {
+  final result = <ScheduledNotice>[];
+  for (var i = 0; i < agenda.days.length; i++) {
+    final day = agenda.days[i];
+    // 明日以降は、その日の予定だけを「今日」として組み立てる。
+    final view = i == 0
+        ? agenda
+        : Agenda(today: day.date, overdue: const [], days: [day]);
+    final notices = planNotices(
+      agenda: view,
+      settings: settings,
+      memberId: memberId,
+    );
+    for (final n in notices) {
+      final at = DateTime(
+        day.date.year,
+        day.date.month,
+        day.date.day,
+        n.minutes ~/ 60,
+        n.minutes % 60,
+      );
+      if (at.isAfter(now)) result.add(ScheduledNotice(at: at, notice: n));
+    }
+  }
+  result.sort((a, b) => a.at.compareTo(b.at));
+  return result.length > limit ? result.sublist(0, limit) : result;
+}

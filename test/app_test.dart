@@ -6,7 +6,10 @@ import 'package:kaji_kiroku/data/storage.dart';
 import 'package:kaji_kiroku/domain/catalog.dart';
 import 'package:kaji_kiroku/domain/dates.dart';
 import 'package:kaji_kiroku/domain/models.dart';
+import 'package:kaji_kiroku/domain/notifications.dart';
 import 'package:kaji_kiroku/domain/recurrence.dart';
+import 'package:kaji_kiroku/notify/notice_sync.dart';
+import 'package:kaji_kiroku/notify/notifier.dart';
 import 'package:kaji_kiroku/state/app_store.dart';
 
 /// 2026-11-11（水）の夕方、という設定。
@@ -34,13 +37,14 @@ Future<void> _pumpApp(
   AppStore store, {
   Size size = const Size(390, 844),
   double textScale = 1,
+  NoticeSync? notices,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(KajiApp(store: store));
+  await tester.pumpWidget(KajiApp(store: store, notices: notices));
   await tester.pumpAndSettle();
 }
 
@@ -806,4 +810,67 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+
+  testWidgets('通知の設定で、許可してからテスト通知を送れる', (tester) async {
+    final store = await _readyStore();
+    final notifier = _BrowserLikeNotifier();
+    final sync = NoticeSync(store, notifier);
+    await sync.start();
+    await _pumpApp(tester, store, notices: sync);
+
+    await _openTab(tester, '設定');
+    await tester.dragUntilVisible(
+      find.text('通知とリマインド'),
+      find.byType(ListView).last,
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通知とリマインド'));
+    await tester.pumpAndSettle();
+
+    // 許可する前は、テスト通知のボタンは出ない。
+    expect(find.text('テスト通知を送る'), findsNothing);
+    await tester.tap(find.text('通知を許可する'));
+    await tester.pumpAndSettle();
+    expect(find.text('通知を許可する'), findsNothing);
+    expect(find.textContaining('このページを開いている間だけ'), findsOneWidget);
+
+    await tester.tap(find.text('テスト通知を送る'));
+    await tester.pump();
+    expect(notifier.later, hasLength(1));
+    expect(find.text('5秒後にテスト通知が届きます'), findsOneWidget);
+
+    // 次の通知を待つタイマーを止めてから終える。
+    await tester.pumpWidget(const SizedBox());
+    sync.dispose();
+    await tester.pump(const Duration(seconds: 4));
+  });
+}
+
+/// ブラウザ版のように、予約はできず、ボタンを押すと許可される窓口。
+class _BrowserLikeNotifier implements Notifier {
+  NotifyPermission state = NotifyPermission.notGranted;
+  final later = <PlannedNotice>[];
+
+  @override
+  bool get canSchedule => false;
+
+  @override
+  Future<NotifyPermission> init() async => state;
+
+  @override
+  Future<NotifyPermission> permission() async => state;
+
+  @override
+  Future<NotifyPermission> request() async => state = NotifyPermission.granted;
+
+  @override
+  Future<void> replaceSchedule(List<ScheduledNotice> notices) async {}
+
+  @override
+  Future<void> show(PlannedNotice notice, {required int id}) async {}
+
+  @override
+  Future<void> showLater(PlannedNotice notice, Duration delay) async =>
+      later.add(notice);
 }

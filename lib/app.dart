@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'domain/models.dart';
+import 'notify/notice_sync.dart';
+import 'notify/notifier.dart';
 import 'state/app_store.dart';
 import 'ui/onboarding/onboarding_screen.dart';
 import 'ui/shell.dart';
@@ -13,8 +15,11 @@ import 'ui/widgets/store_scope.dart';
 const _maxAppWidth = 560.0;
 
 class KajiApp extends StatefulWidget {
-  const KajiApp({super.key, required this.store});
+  const KajiApp({super.key, required this.store, this.notices});
   final AppStore store;
+
+  /// 端末の通知との橋渡し。省くと、通知を出さないものを使う（テストなど）。
+  final NoticeSync? notices;
 
   @override
   State<KajiApp> createState() => _KajiAppState();
@@ -24,6 +29,8 @@ class _KajiAppState extends State<KajiApp> {
   late Appearance _appearance = widget.store.appearance;
   late bool _onboarded = widget.store.onboarded;
   final _noticeObserver = NoticeNavigatorObserver();
+  late final NoticeSync _notices =
+      widget.notices ?? NoticeSync(widget.store, const NoNotifier());
 
   @override
   void initState() {
@@ -34,6 +41,7 @@ class _KajiAppState extends State<KajiApp> {
   @override
   void dispose() {
     widget.store.removeListener(_onStoreChanged);
+    if (widget.notices == null) _notices.dispose();
     super.dispose();
   }
 
@@ -53,25 +61,28 @@ class _KajiAppState extends State<KajiApp> {
   Widget build(BuildContext context) {
     return StoreScope(
       store: widget.store,
-      child: MaterialApp(
-        title: '家事きろく',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('ja'),
-        supportedLocales: const [Locale('ja')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
-        themeMode: switch (_appearance) {
-          Appearance.system => ThemeMode.system,
-          Appearance.light => ThemeMode.light,
-          Appearance.dark => ThemeMode.dark,
-        },
-        navigatorObservers: [_noticeObserver],
-        builder: (context, child) =>
-            NoticeDismisser(child: _PhoneFrame(child: child!)),
-        home: _onboarded
-            ? const Shell(key: ValueKey('shell'))
-            : const OnboardingScreen(key: ValueKey('onboarding')),
+      child: NoticeScope(
+        sync: _notices,
+        child: MaterialApp(
+          title: '家事きろく',
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('ja'),
+          supportedLocales: const [Locale('ja')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: switch (_appearance) {
+            Appearance.system => ThemeMode.system,
+            Appearance.light => ThemeMode.light,
+            Appearance.dark => ThemeMode.dark,
+          },
+          navigatorObservers: [_noticeObserver],
+          builder: (context, child) =>
+              NoticeDismisser(child: _PhoneFrame(child: child!)),
+          home: _onboarded
+              ? const Shell(key: ValueKey('shell'))
+              : const OnboardingScreen(key: ValueKey('onboarding')),
+        ),
       ),
     );
   }
