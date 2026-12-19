@@ -540,6 +540,54 @@ void main() {
     await _waitNotice(tester);
   });
 
+  testWidgets('ホーム: 一括スキップでその日のまだの分がスキップになり、取り消せる', (tester) async {
+    final store = await _readyStore();
+    final pending = store.agenda.todayItems.pendingCount;
+    await _pumpApp(tester, store);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('一括スキップ').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('$pending件を、まとめてスキップしますか'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '一括スキップ'));
+    await tester.pumpAndSettle();
+    expect(store.agenda.todayItems.pendingCount, 0);
+    expect(store.records.length, pending);
+    expect(store.records.every((r) => !r.isDone && r.doneById == null), isTrue);
+
+    await tester.tap(find.text('取り消す'));
+    await tester.pumpAndSettle();
+    expect(store.agenda.todayItems.pendingCount, pending);
+    expect(store.records, isEmpty);
+    await _waitNotice(tester);
+  });
+
+  testWidgets('ホーム: がんばり枠のひとことは、家事の完了やタブの切り替えで入れ替わる', (tester) async {
+    final store = await _readyStore();
+    store.complete(store.agenda.todayItems.items.first);
+    await _pumpApp(tester, store);
+    final first = store.cheerMessage;
+    expect(cheerMessages, contains(first));
+    expect(find.text(first), findsOneWidget);
+
+    // 家事を完了にすると、別のひとことになる。
+    store.complete(
+      store.agenda.todayItems.items.firstWhere((o) => o.isPending),
+    );
+    await tester.pumpAndSettle();
+    final second = store.cheerMessage;
+    expect(second, isNot(first));
+    expect(find.text(second), findsOneWidget);
+
+    // ほかのタブからホームに戻ってきても入れ替わる。
+    await _openTab(tester, '買い物');
+    expect(store.cheerMessage, second);
+    await _openTab(tester, 'ホーム');
+    expect(store.cheerMessage, isNot(second));
+    expect(find.text(store.cheerMessage), findsOneWidget);
+  });
+
   testWidgets('ホーム: 日付の「＋」で、その日を指定して家事を追加できる', (tester) async {
     final store = await _readyStore();
     final tomorrow = addDays(store.today, 1);

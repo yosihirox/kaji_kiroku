@@ -1,4 +1,4 @@
-/// 日ごとの見出し（＋・のこり件数・一括完了）と、家事の並ぶ枠。
+/// 日ごとの見出し（＋・のこり件数・一括完了・一括スキップ）と、家事の並ぶ枠。
 library;
 
 import 'package:flutter/material.dart';
@@ -18,6 +18,7 @@ class HomeDayHeader extends StatelessWidget {
     this.compact = false,
     this.onAdd,
     this.onCompleteAll,
+    this.onSkipAll,
   });
 
   final String title;
@@ -33,8 +34,11 @@ class HomeDayHeader extends StatelessWidget {
   /// 日付の左の「＋」（その日を指定して家事を追加）。
   final VoidCallback? onAdd;
 
-  /// 「のこり○件」の右の「一括完了」。
+  /// 見出しの下の行の「一括完了」。
   final VoidCallback? onCompleteAll;
+
+  /// 「一括完了」の右の「一括スキップ」。
+  final VoidCallback? onSkipAll;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +46,79 @@ class HomeDayHeader extends StatelessWidget {
     final scheme = theme.colorScheme;
     final titleColor =
         color ?? (compact ? scheme.onSurfaceVariant : scheme.onSurface);
+    Widget bulkButton({
+      required String label,
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback onPressed,
+      required Color tint,
+    }) => Tooltip(
+      message: tooltip,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          minimumSize: const Size(0, 36),
+          foregroundColor: tint,
+          side: BorderSide(color: tint.withValues(alpha: 0.5)),
+          textStyle: theme.textTheme.labelMedium,
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+      ),
+    );
+
+    final heading = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (onAdd != null) ...[
+          IconButton.filledTonal(
+            tooltip: 'この日に家事を追加',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            onPressed: onAdd,
+            icon: const Icon(Icons.add_rounded),
+          ),
+          const SizedBox(width: 4),
+        ],
+        if (icon != null) ...[
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              text: title,
+              style:
+                  (emphasized
+                          ? theme.textTheme.titleLarge
+                          : theme.textTheme.titleMedium)
+                      ?.copyWith(color: titleColor),
+              children: [
+                if (subtitle != null)
+                  TextSpan(
+                    text: '  $subtitle',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          Text(
+            trailing!,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: color ?? scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         onAdd == null ? 6 : 0,
@@ -49,76 +126,39 @@ class HomeDayHeader extends StatelessWidget {
         2,
         compact ? 4 : 6,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (onAdd != null) ...[
-            IconButton.filledTonal(
-              tooltip: 'この日に家事を追加',
-              visualDensity: VisualDensity.compact,
-              iconSize: 20,
-              onPressed: onAdd,
-              icon: const Icon(Icons.add_rounded),
-            ),
-            const SizedBox(width: 4),
-          ],
-          if (icon != null) ...[
-            Icon(icon, size: 20, color: color),
-            const SizedBox(width: 6),
-          ],
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: title,
-                style:
-                    (emphasized
-                            ? theme.textTheme.titleLarge
-                            : theme.textTheme.titleMedium)
-                        ?.copyWith(color: titleColor),
-                children: [
-                  if (subtitle != null)
-                    TextSpan(
-                      text: '  $subtitle',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+      child: onCompleteAll == null && onSkipAll == null
+          ? heading
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                const SizedBox(height: 2),
+                // 2つ並べると見出しの行に入りきらないので、ボタンは下の行に右寄せで置く。
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    if (onCompleteAll != null)
+                      bulkButton(
+                        label: '一括完了',
+                        tooltip: 'まだの家事をまとめて完了にする',
+                        icon: Icons.done_all_rounded,
+                        onPressed: onCompleteAll!,
+                        tint: color ?? scheme.primary,
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              trailing!,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: color ?? scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (onCompleteAll != null) ...[
-            const SizedBox(width: 6),
-            Tooltip(
-              message: 'まだの家事をまとめて完了にする',
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(0, 36),
-                  foregroundColor: color ?? scheme.primary,
-                  side: BorderSide(
-                    color: (color ?? scheme.primary).withValues(alpha: 0.5),
-                  ),
-                  textStyle: theme.textTheme.labelMedium,
+                    if (onSkipAll != null)
+                      bulkButton(
+                        label: '一括スキップ',
+                        tooltip: 'まだの家事をまとめてスキップする',
+                        icon: Icons.redo_rounded,
+                        onPressed: onSkipAll!,
+                        tint: scheme.onSurfaceVariant,
+                      ),
+                  ],
                 ),
-                onPressed: onCompleteAll,
-                icon: const Icon(Icons.done_all_rounded, size: 16),
-                label: const Text('一括完了'),
-              ),
+              ],
             ),
-          ],
-        ],
-      ),
     );
   }
 }

@@ -52,18 +52,24 @@ class AppStore extends _StoreCore
         _ShoppingActions,
         _MessageActions,
         _SettingsActions {
-  AppStore(super.storage, {super.clock});
+  AppStore(super.storage, {super.clock, super.random});
 }
 
 /// 状態の土台。データを持ち、変更を画面に知らせて保存する。
 abstract class _StoreCore extends ChangeNotifier {
-  _StoreCore(KeyValueStorage storage, {DateTime Function()? clock})
-    : _repository = AppRepository(storage),
-      _clock = clock ?? DateTime.now;
+  /// [random] は、ねぎらいのひとことをえらぶ乱数（画面の見本を作るときに固定する）。
+  _StoreCore(
+    KeyValueStorage storage, {
+    DateTime Function()? clock,
+    Random? random,
+  }) : _repository = AppRepository(storage),
+       _clock = clock ?? DateTime.now,
+       _random = random ?? Random();
 
   final AppRepository _repository;
   final DateTime Function() _clock;
-  final _random = Random();
+  final Random _random;
+  var _cheerIndex = 0;
   var _seq = 0;
 
   AppData _data = AppData();
@@ -122,6 +128,24 @@ abstract class _StoreCore extends ChangeNotifier {
     repeat: t.repeat,
     dueMinutes: t.dueMinutes,
   );
+
+  // ---- ねぎらいのひとこと ----
+
+  /// ホームの「がんばり」枠に出す、ねぎらいのひとこと。
+  String get cheerMessage => cheerMessages[_cheerIndex % cheerMessages.length];
+
+  /// ひとことを、いまとは別のものに入れ替える（画面への知らせは呼ぶ側で）。
+  void _nextCheer() {
+    final n = cheerMessages.length;
+    if (n < 2) return;
+    _cheerIndex = (_cheerIndex + 1 + _random.nextInt(n - 1)) % n;
+  }
+
+  /// ホームのタブに戻ってきたときなどに、ひとことを入れ替える。保存はしない。
+  void shuffleCheer() {
+    _nextCheer();
+    notifyListeners();
+  }
 
   // ---- 時刻 ----
 

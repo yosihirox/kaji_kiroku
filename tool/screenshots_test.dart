@@ -8,6 +8,7 @@
 // 見本を作り直して、変わった画像を目で確かめてからコミットする。
 // 食い違ったときは、tool/failures/ に「見本・今回・ちがい」の画像が出る。
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -68,7 +69,8 @@ Future<void> _loadFonts() async {
 /// 見本のデータ。2026-11-11（水）の夕方、という設定。
 Future<AppStore> _seed({Appearance appearance = Appearance.light}) async {
   var now = DateTime(2026, 11, 1, 9);
-  final store = AppStore(MemoryStorage(), clock: () => now);
+  // ねぎらいのひとことが毎回同じになるように、乱数を固定する。
+  final store = AppStore(MemoryStorage(), clock: () => now, random: Random(7));
   await store.load();
   store.completeOnboarding(myName: 'なな', familyNames: ['しろくま']);
   store.setAppearance(appearance);

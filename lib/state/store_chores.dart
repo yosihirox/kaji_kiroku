@@ -14,6 +14,7 @@ mixin _ChoreActions on _StoreCore {
       _data.chores[i] = chore;
     } else {
       _data.chores.add(chore);
+      _nextCheer();
     }
     _changed();
   }
@@ -21,6 +22,7 @@ mixin _ChoreActions on _StoreCore {
   Chore addFromTemplate(ChoreTemplate template) {
     final chore = _fromTemplate(template);
     _data.chores.add(chore);
+    _nextCheer();
     _changed();
     return chore;
   }
@@ -70,6 +72,17 @@ mixin _ChoreActions on _StoreCore {
   /// 今回はやらない。
   Record skip(Occurrence o) => _resolve(o, RecordStatus.skipped, null);
 
+  /// まだの分をまとめてスキップする。取り消し用に記録を返す。
+  List<Record> skipAll(Iterable<Occurrence> items) {
+    final created = <Record>[];
+    for (final o in items) {
+      if (!o.isPending) continue;
+      created.add(_resolve(o, RecordStatus.skipped, null, notify: false));
+    }
+    if (created.isNotEmpty) _changed();
+    return created;
+  }
+
   Record _resolve(
     Occurrence o,
     RecordStatus status,
@@ -92,6 +105,7 @@ mixin _ChoreActions on _StoreCore {
       at: now,
     );
     _data.records.add(record);
+    if (status == RecordStatus.done) _nextCheer();
     if (notify) _changed();
     return record;
   }
@@ -134,6 +148,7 @@ mixin _ChoreActions on _StoreCore {
       note: note,
     );
     _data.records.add(record);
+    _nextCheer();
     _changed();
     return record;
   }

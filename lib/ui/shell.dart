@@ -85,6 +85,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           onDestinationSelected: (i) {
             // タブを切り替えたら、前の画面のお知らせは引っこめる。
             if (i != _index) hideNotice(context);
+            // ホームに戻ってきたら、「がんばり」枠のひとことを入れ替える。
+            if (i == 0 && _index != 0) context.readStore.shuffleCheer();
             setState(() => _index = i);
           },
           destinations: [

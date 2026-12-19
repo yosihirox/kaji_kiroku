@@ -141,7 +141,7 @@ class HomeCheerCard extends StatelessWidget {
                           for (final c in top) countRow(c, strong: true),
                           const SizedBox(height: 4),
                           Text(
-                            'がんばりました！おつかれさま！ありがとう！',
+                            store.cheerMessage,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.celebrate,
                               fontWeight: FontWeight.w700,

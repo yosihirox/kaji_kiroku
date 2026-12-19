@@ -78,6 +78,28 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// その日（やり忘れ）のまだの分を、まとめてスキップする。
+  Future<void> _skipAll(String label, List<Occurrence> items) async {
+    final pending = items.where((o) => o.isPending).toList();
+    if (pending.isEmpty) return;
+    final store = context.readStore;
+    final ok = await confirm(
+      context,
+      title: '$labelの${pending.length}件を、まとめてスキップしますか？',
+      message: '今回はやらなかったことになります。次の予定はそのまま残ります。',
+      action: '一括スキップ',
+    );
+    if (!ok || !mounted) return;
+    HapticFeedback.lightImpact();
+    final records = store.skipAll(pending);
+    showNotice(
+      context,
+      '${records.length}件をスキップしました',
+      actionLabel: '取り消す',
+      onAction: () => store.undoRecords(records.map((r) => r.id)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -134,6 +156,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   relativeDayLabel(day.date, agenda.today),
                   day.items,
                 ),
+          onSkipAll: pending == 0
+              ? null
+              : () => _skipAll(
+                  relativeDayLabel(day.date, agenda.today),
+                  day.items,
+                ),
         ),
         HomeItemsCard(items: day.items, onAdd: () => addOn(day.date)),
       ];
@@ -177,6 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
             color: scheme.error,
             trailing: '${overdue.length}件',
             onCompleteAll: () => _completeAll('やり忘れ', overdue),
+            onSkipAll: () => _skipAll('やり忘れ', overdue),
           ),
           HomeItemsCard(
             items: overdue,
