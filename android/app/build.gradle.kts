@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "jp.kajikiroku.kaji_kiroku"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications が 37 以上を求める。Flutter の既定値がそれより古い間は 37 にする。
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
