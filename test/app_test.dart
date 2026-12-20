@@ -86,9 +86,16 @@ void main() {
     await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
 
+    // 「がんばり」枠を出すか。2人なので「表示する」がおすすめ
+    expect(find.text('ホームに「がんばり」を出しますか？'), findsOneWidget);
+    expect(find.text('おすすめ'), findsOneWidget);
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+
     final starters = choreTemplates.where((t) => t.starter).length;
     await tester.tap(find.text('$starters件の家事ではじめる'));
     await tester.pumpAndSettle();
+    expect(store.showHomeCheer, isTrue);
 
     expect(find.byTooltip('カレンダーで日付をえらぶ'), findsOneWidget);
     expect(store.onboarded, isTrue);
@@ -673,10 +680,48 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('えらばずにはじめる'));
     await tester.pumpAndSettle();
     expect(store.members[0].color, memberColors[4]);
     expect(store.members[1].color, memberColors[1]);
+  });
+
+  testWidgets('はじめての設定で、ひとりなら「がんばり」枠は出さないのがおすすめになる', (tester) async {
+    final store = await _newStore();
+    await _pumpApp(tester, store);
+    await tester.tap(find.text('はじめる'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'なな');
+    await tester.pump();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    expect(find.text('あとから「設定」の「表示」で、いつでも変えられます。'), findsOneWidget);
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('えらばずにはじめる'));
+    await tester.pumpAndSettle();
+    expect(store.members, hasLength(1));
+    expect(store.showHomeCheer, isFalse);
+  });
+
+  testWidgets('はじめての設定で、おすすめと違うほうもえらべる', (tester) async {
+    final store = await _newStore();
+    await _pumpApp(tester, store);
+    await tester.tap(find.text('はじめる'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'なな');
+    await tester.pump();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('表示する'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('えらばずにはじめる'));
+    await tester.pumpAndSettle();
+    expect(store.showHomeCheer, isTrue);
   });
 
   testWidgets('小さい画面・大きい文字でも、はじめての設定がはみ出さない', (tester) async {
@@ -697,6 +742,8 @@ void main() {
           .first,
     );
     await tester.tap(find.text('もう1人追加'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();

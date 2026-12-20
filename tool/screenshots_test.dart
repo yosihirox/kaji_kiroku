@@ -299,6 +299,9 @@ void main() {
     await shot(tester, '02_family');
 
     await tester.tap(find.text('つぎへ'));
+    await shot(tester, '02b_cheer_choice');
+
+    await tester.tap(find.text('つぎへ'));
     await shot(tester, '03_starter_chores');
   });
 

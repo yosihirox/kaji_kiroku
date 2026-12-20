@@ -6,7 +6,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/store_scope.dart';
 
-/// はじめての設定: あいさつ → 名前と家族 → 最初の家事えらび。
+/// はじめての設定: あいさつ → 名前と家族 → 「がんばり」枠を出すか → 最初の家事えらび。
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -29,6 +29,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   );
   final _selected = <ChoreTemplate>{...choreTemplates.where((t) => t.starter)};
 
+  /// ホームに「がんばり」枠を出すか。自分でえらぶまでは null（おすすめに従う）。
+  bool? _showCheer;
+
+  /// 名前を入れた人数（自分を含む）。
+  int get _memberCount =>
+      1 + _family.where((c) => c.text.trim().isNotEmpty).length;
+
+  /// 2人以上で使うなら表示、ひとりなら表示しないのがおすすめ。
+  bool get _cheerRecommended => _memberCount >= 2;
+
   @override
   void dispose() {
     _myName.dispose();
@@ -44,6 +54,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       familyNames: [for (final c in _family) c.text],
       myColor: _colors[0],
       familyColors: _colors.sublist(1),
+      showHomeCheer: _showCheer ?? _cheerRecommended,
       // 一覧と同じ順番で登録する。
       templates: withChores
           ? choreTemplates.where(_selected.contains).toList()
@@ -63,6 +74,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onNext: () => setState(() => _step = 1),
             ),
             1 => _buildNames(context),
+            2 => _buildCheer(context),
             _ => _buildChores(context),
           },
         ),
@@ -134,16 +146,217 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
+  Widget _buildCheer(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = AppColors.of(context);
+    final recommended = _cheerRecommended;
+    final show = _showCheer ?? recommended;
+
+    // 入れた名前で作る、枠の見本。
+    final names = [_myName.text.trim(), for (final c in _family) c.text.trim()];
+    final sample = <Member>[
+      for (var i = 0; i < names.length; i++)
+        if (names[i].isNotEmpty)
+          Member(id: 'sample-$i', name: names[i], color: _colors[i]),
+    ];
+
+    Widget option({
+      required bool value,
+      required String title,
+      required String body,
+    }) {
+      final selected = show == value;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Material(
+            color: selected ? scheme.primaryContainer : scheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(
+                color: selected ? scheme.primary : scheme.outlineVariant,
+                width: selected ? 2 : 1,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => setState(() => _showCheer = value),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: selected
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(title, style: theme.textTheme.titleMedium),
+                              if (recommended == value)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: tint(colors.celebrate, context),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    'おすすめ',
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: onTint(
+                                            colors.celebrate,
+                                            context,
+                                          ),
+                                        ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            body,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return _StepFrame(
+      key: const ValueKey(2),
+      step: 2,
+      title: 'ホームに「がんばり」を出しますか？',
+      message:
+          '今日だれがいくつ家事をしたか、この1週間でいちばんがんばった人、'
+          '家族からのメッセージを、ホームのいちばん上に出す枠です。',
+      onBack: () => setState(() => _step = 1),
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: () => setState(() => _step = 3),
+          child: const Text('つぎへ'),
+        ),
+      ),
+      children: [
+        const SizedBox(height: 4),
+        // 枠の見本（さわれない）。
+        ExcludeSemantics(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.volunteer_activism_rounded,
+                      size: 18,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text('がんばり', style: theme.textTheme.titleSmall),
+                    const Spacer(),
+                    Text(
+                      '見本',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (final (i, m) in sample.take(3).indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        MemberAvatar(m, size: 22),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${m.name}さん',
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                        Text(
+                          '${i == 0 ? 2 : 1}件',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  cheerMessages.first,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.celebrate,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        option(
+          value: true,
+          title: '表示する',
+          body: '家族みんなで使うなら、こちらがおすすめです。おたがいのがんばりが目に入ります。',
+        ),
+        option(
+          value: false,
+          title: '表示しない',
+          body: 'ひとりで使うなら、こちらがおすすめです。今日のやることがすぐ見えます。',
+        ),
+        const SizedBox(height: 2),
+        Text('あとから「設定」の「表示」で、いつでも変えられます。', style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+
   Widget _buildChores(BuildContext context) {
     final store = context.store;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return _StepFrame(
-      key: const ValueKey(2),
-      step: 2,
+      key: const ValueKey(3),
+      step: 3,
       title: 'よくやる家事をえらびましょう',
       message: 'くり返しの設定まで入った状態で登録されます。あとからいくらでも変えられます。',
-      onBack: () => setState(() => _step = 1),
+      onBack: () => setState(() => _step = 2),
       footer: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -342,7 +555,7 @@ class _StepFrame extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                '$step / 2',
+                '$step / 3',
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

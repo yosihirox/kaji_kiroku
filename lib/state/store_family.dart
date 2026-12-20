@@ -11,6 +11,7 @@ mixin _FamilyActions on _StoreCore {
     List<ChoreTemplate> templates = const [],
     int? myColor,
     List<int?> familyColors = const [],
+    bool? showHomeCheer,
   }) {
     // 名前と色の組。色をえらんでいなければ、空いている色を順に当てる。
     final entries = <(String, int?)>[
@@ -42,6 +43,8 @@ mixin _FamilyActions on _StoreCore {
       _data.chores.add(_fromTemplate(t));
     }
     if (_data.lists.isEmpty) _data.lists = defaultShoppingLists();
+    // ホームの「がんばり」枠を出すか。えらんでいなければ、いまの設定のまま。
+    if (showHomeCheer != null) _data.showHomeCheer = showHomeCheer;
     _data.onboarded = true;
     _changed();
   }
