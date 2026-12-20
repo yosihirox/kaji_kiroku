@@ -1,11 +1,14 @@
-// README に載せる画面の画像を作る。
+// README に載せる画面の画像（docs/screenshots）を作り、見本と見比べる。
 //
-//   flutter test tool/screenshots_test.dart
+//   flutter test tool/screenshots_test.dart                    見本と見比べる（CI でも実行）
+//   flutter test --update-goldens tool/screenshots_test.dart   見本を作り直す
 //
-// docs/screenshots/ に PNG が出る。見本のデータを入れた状態でアプリを動かし、
-// 実際の画面をそのまま画像にしている。
+// 見本のデータを入れた状態でアプリを動かし、実際の画面をそのまま画像にしている。
+// 画面を変えていないのに見た目が変わっていたら、ここで気づける。意図して変えたときは
+// 見本を作り直して、変わった画像を目で確かめてからコミットする。
+// 食い違ったときは、tool/failures/ に「見本・今回・ちがい」の画像が出る。
 import 'dart:io';
-import 'dart:ui' as ui;
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -15,11 +18,36 @@ import 'package:kaji_kiroku/app.dart';
 import 'package:kaji_kiroku/data/storage.dart';
 import 'package:kaji_kiroku/domain/models.dart';
 import 'package:kaji_kiroku/domain/recurrence.dart';
+import 'package:kaji_kiroku/notify/notice_sync.dart';
+import 'package:kaji_kiroku/notify/notifier.dart';
 import 'package:kaji_kiroku/state/app_store.dart';
 
 const _size = Size(390, 844);
 const _pixelRatio = 2.0;
-final _outDir = Directory('docs/screenshots');
+
+/// 見本とちがってよい画素の割合。描画のごくわずかなゆらぎは通し、
+/// 部品の位置や大きさ、文字が変わるような変化は通さない。
+const _tolerance = 0.001;
+
+/// 見本との食い違いが [_tolerance] 以下なら同じとみなす比べ方。
+class _TolerantComparator extends LocalFileComparator {
+  _TolerantComparator(super.testFile);
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    if (result.passed || result.diffPercent <= _tolerance) {
+      result.dispose();
+      return true;
+    }
+    final error = await generateFailureOutput(result, golden, basedir);
+    result.dispose();
+    throw FlutterError(error);
+  }
+}
 
 Future<void> _loadFonts() async {
   Future<ByteData> read(String path) async =>
@@ -41,7 +69,8 @@ Future<void> _loadFonts() async {
 /// 見本のデータ。2026-11-11（水）の夕方、という設定。
 Future<AppStore> _seed({Appearance appearance = Appearance.light}) async {
   var now = DateTime(2026, 11, 1, 9);
-  final store = AppStore(MemoryStorage(), clock: () => now);
+  // ねぎらいのひとことが毎回同じになるように、乱数を固定する。
+  final store = AppStore(MemoryStorage(), clock: () => now, random: Random(7));
   await store.load();
   store.completeOnboarding(myName: 'なな', familyNames: ['しろくま']);
   store.setAppearance(appearance);
@@ -181,6 +210,14 @@ Future<AppStore> _seed({Appearance appearance = Appearance.light}) async {
   return store;
 }
 
+/// 許可済みのスマホアプリ版として見せるだけで、何も出さない窓口。
+class _GrantedNotifier extends NoNotifier {
+  const _GrantedNotifier();
+
+  @override
+  bool get canSchedule => true;
+}
+
 void main() {
   final boundaryKey = GlobalKey();
 
@@ -191,7 +228,15 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: boundaryKey,
-        child: KajiApp(store: store),
+        // 通知は、スマホアプリ版で許可した状態の見た目にする。
+        child: KajiApp(
+          store: store,
+          notices: NoticeSync(
+            store,
+            const _GrantedNotifier(),
+            initial: NotifyPermission.granted,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -202,17 +247,21 @@ void main() {
     final boundary =
         boundaryKey.currentContext!.findRenderObject()!
             as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: _pixelRatio);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      _outDir.createSync(recursive: true);
-      File(
-        '${_outDir.path}/$name.png',
-      ).writeAsBytesSync(bytes!.buffer.asUint8List());
-    });
+    final image = await tester.runAsync(
+      () => boundary.toImage(pixelRatio: _pixelRatio),
+    );
+    await expectLater(
+      image,
+      matchesGoldenFile('../docs/screenshots/$name.png'),
+    );
   }
 
-  setUpAll(_loadFonts);
+  setUpAll(() async {
+    await _loadFonts();
+    goldenFileComparator = _TolerantComparator(
+      Uri.file('${Directory.current.path}/tool/screenshots_test.dart'),
+    );
+  });
 
   /// 影つきの本番と同じ見た目で動かす（テストはふつう影を描かない）。
   void screenshotTest(String name, Future<void> Function(WidgetTester) body) {
@@ -248,6 +297,9 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'しろくま');
     await tester.pump();
     await shot(tester, '02_family');
+
+    await tester.tap(find.text('つぎへ'));
+    await shot(tester, '02b_cheer_choice');
 
     await tester.tap(find.text('つぎへ'));
     await shot(tester, '03_starter_chores');

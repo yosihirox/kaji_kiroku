@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/backup_files.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../chores/genres_screen.dart';
@@ -221,17 +222,34 @@ class SettingsScreen extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
+                Builder(
+                  // iPad では、この行の位置から共有の吹き出しを出す。
+                  builder: (tileContext) => ListTile(
+                    leading: const Icon(Icons.ios_share_rounded),
+                    title: const Text('バックアップをファイルに保存'),
+                    subtitle: const Text('ファイルにして保存・共有します（LINE やメールで自分に送れます）'),
+                    onTap: () => _exportFile(tileContext),
+                  ),
+                ),
+                const Divider(indent: 56),
                 ListTile(
-                  leading: const Icon(Icons.upload_rounded),
-                  title: const Text('バックアップを書き出す'),
-                  subtitle: const Text('データを文字としてコピーします'),
+                  leading: const Icon(Icons.folder_open_rounded),
+                  title: const Text('バックアップのファイルを読み込む'),
+                  subtitle: const Text('保存しておいたファイルのデータで置き換えます'),
+                  onTap: () => _importFile(context),
+                ),
+                const Divider(indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.copy_rounded),
+                  title: const Text('文字としてコピー'),
+                  subtitle: const Text('バックアップを文字のままコピーします'),
                   onTap: () => _export(context),
                 ),
                 const Divider(indent: 56),
                 ListTile(
-                  leading: const Icon(Icons.download_rounded),
-                  title: const Text('バックアップを読み込む'),
-                  subtitle: const Text('コピーしておいたデータで置き換えます'),
+                  leading: const Icon(Icons.content_paste_rounded),
+                  title: const Text('貼り付けて読み込む'),
+                  subtitle: const Text('コピーしておいた文字のデータで置き換えます'),
                   onTap: () => _import(context),
                 ),
                 const Divider(indent: 56),
@@ -279,6 +297,65 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _exportFile(BuildContext context) async {
+    final store = context.readStore;
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null || !box.hasSize
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    final bool saved;
+    try {
+      saved = await backupFiles.save(
+        backupFileName(store.now),
+        store.exportData(),
+        origin: origin,
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      showNotice(context, 'ファイルにできませんでした。「文字としてコピー」をお使いください');
+      return;
+    }
+    if (!saved || !context.mounted) return;
+    showNotice(context, 'バックアップのファイルを用意しました');
+  }
+
+  Future<void> _importFile(BuildContext context) async {
+    final PickedBackup? picked;
+    try {
+      picked = await backupFiles.pick();
+    } catch (_) {
+      if (!context.mounted) return;
+      showNotice(context, '読み込めませんでした。バックアップのファイルか確かめてください');
+      return;
+    }
+    if (picked == null || !context.mounted) return;
+    final file = picked;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('バックアップを読み込む'),
+        content: Text('「${file.name}」を読み込みます。いまのデータは、ファイルの内容に置き換わります。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('キャンセル'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('読み込む'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final done = context.readStore.importData(file.content);
+    showNotice(
+      context,
+      done ? 'バックアップを読み込みました' : '読み込めませんでした。バックアップのファイルか確かめてください',
     );
   }
 

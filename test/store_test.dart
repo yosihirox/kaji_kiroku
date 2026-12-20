@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kaji_kiroku/data/app_repository.dart';
 import 'package:kaji_kiroku/data/storage.dart';
 import 'package:kaji_kiroku/domain/agenda.dart';
 import 'package:kaji_kiroku/domain/catalog.dart';
@@ -547,13 +548,14 @@ void main() {
         ],
         'currentMember': 'm1',
       });
-      final storage = MemoryStorage({AppStore.legacyStorageKey: v1});
+      final storage = MemoryStorage({AppRepository.legacyBlobKey: v1});
       final old = AppStore(storage, clock: () => now);
       await old.load();
       // 引き継いだら、すぐ新しい形で保存される（前の版のデータも残す）
       await old.flush();
-      expect(storage.values[AppStore.storageKey], isNotNull);
-      expect(storage.values[AppStore.legacyStorageKey], v1);
+      expect(storage.values[AppRepository.metaKey], isNotNull);
+      expect(storage.values[AppRepository.choresKey], isNotNull);
+      expect(storage.values[AppRepository.legacyBlobKey], v1);
 
       expect(old.onboarded, isTrue);
       expect(old.members.map((m) => m.name), ['わたし', 'パパ']);
@@ -567,11 +569,14 @@ void main() {
     });
 
     test('壊れたデータは別の場所に残して、空の状態から始める', () async {
-      final broken = MemoryStorage({AppStore.storageKey: '{こわれている'});
+      final broken = MemoryStorage({AppRepository.blobKey: '{こわれている'});
       final s = AppStore(broken, clock: () => now);
       await s.load();
       expect(s.onboarded, isFalse);
-      expect(broken.values[AppStore.brokenBackupKey], '{こわれている');
+      expect(
+        broken.values['${AppRepository.blobKey}${AppRepository.brokenSuffix}'],
+        '{こわれている',
+      );
     });
 
     test('書き出したデータを読み込める。おかしな文字列は受け付けない', () async {

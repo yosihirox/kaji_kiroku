@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 画面の画像が見本と食い違ったときの出力
+/tool/failures/

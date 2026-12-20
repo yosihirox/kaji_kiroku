@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../notify/notice_sync.dart';
 import 'chores/chores_screen.dart';
 import 'home/home_screen.dart';
 import 'report/report_screen.dart';
@@ -42,7 +43,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) context.readStore.refreshClock();
+    if (state != AppLifecycleState.resumed) return;
+    context.readStore.refreshClock();
+    // 端末の設定で通知の許可が変わっているかもしれないので、予約を合わせ直す。
+    NoticeScope.read(context).refresh();
   }
 
   @override
@@ -81,6 +85,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           onDestinationSelected: (i) {
             // タブを切り替えたら、前の画面のお知らせは引っこめる。
             if (i != _index) hideNotice(context);
+            // ホームに戻ってきたら、「がんばり」枠のひとことを入れ替える。
+            if (i == 0 && _index != 0) context.readStore.shuffleCheer();
             setState(() => _index = i);
           },
           destinations: [

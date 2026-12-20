@@ -29,11 +29,42 @@ jobs:
       # 新しい Flutter で増える「非推奨」のお知らせ（info）では止めない。警告とエラーでは止まる。
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      # 画面の画像を見本（docs/screenshots）と見比べる。意図しない見た目の変化で止まる。
+      - run: flutter test tool/screenshots_test.dart
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshot-failures
+          path: tool/failures
+          if-no-files-found: ignore
+          retention-days: 14
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
           path: build/web
+
+  # Android 版がビルドできることを確かめる（通知など、端末側の設定のまちがいに気づくため）。
+  # できた APK は、この実行の「Artifacts」から取り出して Android 端末に入れられる。
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaji-kiroku-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
 
   deploy:
     if: github.event_name != 'pull_request'

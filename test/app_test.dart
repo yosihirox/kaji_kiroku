@@ -2,11 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kaji_kiroku/app.dart';
+import 'package:kaji_kiroku/data/backup_files.dart';
 import 'package:kaji_kiroku/data/storage.dart';
 import 'package:kaji_kiroku/domain/catalog.dart';
 import 'package:kaji_kiroku/domain/dates.dart';
 import 'package:kaji_kiroku/domain/models.dart';
+import 'package:kaji_kiroku/domain/notifications.dart';
 import 'package:kaji_kiroku/domain/recurrence.dart';
+import 'package:kaji_kiroku/notify/notice_sync.dart';
+import 'package:kaji_kiroku/notify/notifier.dart';
 import 'package:kaji_kiroku/state/app_store.dart';
 
 /// 2026-11-11（水）の夕方、という設定。
@@ -34,13 +38,14 @@ Future<void> _pumpApp(
   AppStore store, {
   Size size = const Size(390, 844),
   double textScale = 1,
+  NoticeSync? notices,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  await tester.pumpWidget(KajiApp(store: store));
+  await tester.pumpWidget(KajiApp(store: store, notices: notices));
   await tester.pumpAndSettle();
 }
 
@@ -81,9 +86,16 @@ void main() {
     await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
 
+    // 「がんばり」枠を出すか。2人なので「表示する」がおすすめ
+    expect(find.text('ホームに「がんばり」を出しますか？'), findsOneWidget);
+    expect(find.text('おすすめ'), findsOneWidget);
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+
     final starters = choreTemplates.where((t) => t.starter).length;
     await tester.tap(find.text('$starters件の家事ではじめる'));
     await tester.pumpAndSettle();
+    expect(store.showHomeCheer, isTrue);
 
     expect(find.byTooltip('カレンダーで日付をえらぶ'), findsOneWidget);
     expect(store.onboarded, isTrue);
@@ -535,6 +547,54 @@ void main() {
     await _waitNotice(tester);
   });
 
+  testWidgets('ホーム: 一括スキップでその日のまだの分がスキップになり、取り消せる', (tester) async {
+    final store = await _readyStore();
+    final pending = store.agenda.todayItems.pendingCount;
+    await _pumpApp(tester, store);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('一括スキップ').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('$pending件を、まとめてスキップしますか'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '一括スキップ'));
+    await tester.pumpAndSettle();
+    expect(store.agenda.todayItems.pendingCount, 0);
+    expect(store.records.length, pending);
+    expect(store.records.every((r) => !r.isDone && r.doneById == null), isTrue);
+
+    await tester.tap(find.text('取り消す'));
+    await tester.pumpAndSettle();
+    expect(store.agenda.todayItems.pendingCount, pending);
+    expect(store.records, isEmpty);
+    await _waitNotice(tester);
+  });
+
+  testWidgets('ホーム: がんばり枠のひとことは、家事の完了やタブの切り替えで入れ替わる', (tester) async {
+    final store = await _readyStore();
+    store.complete(store.agenda.todayItems.items.first);
+    await _pumpApp(tester, store);
+    final first = store.cheerMessage;
+    expect(cheerMessages, contains(first));
+    expect(find.text(first), findsOneWidget);
+
+    // 家事を完了にすると、別のひとことになる。
+    store.complete(
+      store.agenda.todayItems.items.firstWhere((o) => o.isPending),
+    );
+    await tester.pumpAndSettle();
+    final second = store.cheerMessage;
+    expect(second, isNot(first));
+    expect(find.text(second), findsOneWidget);
+
+    // ほかのタブからホームに戻ってきても入れ替わる。
+    await _openTab(tester, '買い物');
+    expect(store.cheerMessage, second);
+    await _openTab(tester, 'ホーム');
+    expect(store.cheerMessage, isNot(second));
+    expect(find.text(store.cheerMessage), findsOneWidget);
+  });
+
   testWidgets('ホーム: 日付の「＋」で、その日を指定して家事を追加できる', (tester) async {
     final store = await _readyStore();
     final tomorrow = addDays(store.today, 1);
@@ -620,10 +680,48 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('えらばずにはじめる'));
     await tester.pumpAndSettle();
     expect(store.members[0].color, memberColors[4]);
     expect(store.members[1].color, memberColors[1]);
+  });
+
+  testWidgets('はじめての設定で、ひとりなら「がんばり」枠は出さないのがおすすめになる', (tester) async {
+    final store = await _newStore();
+    await _pumpApp(tester, store);
+    await tester.tap(find.text('はじめる'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'なな');
+    await tester.pump();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    expect(find.text('あとから「設定」の「表示」で、いつでも変えられます。'), findsOneWidget);
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('えらばずにはじめる'));
+    await tester.pumpAndSettle();
+    expect(store.members, hasLength(1));
+    expect(store.showHomeCheer, isFalse);
+  });
+
+  testWidgets('はじめての設定で、おすすめと違うほうもえらべる', (tester) async {
+    final store = await _newStore();
+    await _pumpApp(tester, store);
+    await tester.tap(find.text('はじめる'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'なな');
+    await tester.pump();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('表示する'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('つぎへ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('えらばずにはじめる'));
+    await tester.pumpAndSettle();
+    expect(store.showHomeCheer, isTrue);
   });
 
   testWidgets('小さい画面・大きい文字でも、はじめての設定がはみ出さない', (tester) async {
@@ -644,6 +742,8 @@ void main() {
           .first,
     );
     await tester.tap(find.text('もう1人追加'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('つぎへ'));
     await tester.pumpAndSettle();
@@ -806,4 +906,131 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+
+  testWidgets('バックアップをファイルに保存し、そのファイルから元に戻せる', (tester) async {
+    final files = _FakeBackupFiles();
+    final original = backupFiles;
+    backupFiles = files;
+    addTearDown(() => backupFiles = original);
+
+    final store = await _readyStore();
+    final choreCount = store.chores.length;
+    await _pumpApp(tester, store);
+    await _openTab(tester, '設定');
+
+    Future<void> tapTile(String title) async {
+      await tester.dragUntilVisible(
+        find.text(title),
+        find.byType(ListView).last,
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+
+    await tapTile('バックアップをファイルに保存');
+    expect(files.saved.keys.single, 'kaji-kiroku-backup-20261111.json');
+    final content = files.saved.values.single;
+
+    // 保存のあとで家事を消しても、ファイルから戻せる。
+    for (final c in store.chores) {
+      store.deleteChore(c.id);
+    }
+    await tester.pumpAndSettle();
+    expect(store.chores, isEmpty);
+
+    files.toPick = PickedBackup(name: 'backup.json', content: content);
+    await tapTile('バックアップのファイルを読み込む');
+    expect(find.textContaining('「backup.json」を読み込みます'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '読み込む'));
+    await tester.pumpAndSettle();
+    expect(store.chores.length, choreCount);
+
+    // バックアップではないファイルは、いまのデータを変えない。
+    files.toPick = const PickedBackup(name: 'photo.txt', content: 'これは違う');
+    await tapTile('バックアップのファイルを読み込む');
+    await tester.tap(find.widgetWithText(FilledButton, '読み込む'));
+    await tester.pumpAndSettle();
+    expect(store.chores.length, choreCount);
+    expect(find.textContaining('読み込めませんでした'), findsOneWidget);
+  });
+
+  testWidgets('通知の設定で、許可してからテスト通知を送れる', (tester) async {
+    final store = await _readyStore();
+    final notifier = _BrowserLikeNotifier();
+    final sync = NoticeSync(store, notifier);
+    await sync.start();
+    await _pumpApp(tester, store, notices: sync);
+
+    await _openTab(tester, '設定');
+    await tester.dragUntilVisible(
+      find.text('通知とリマインド'),
+      find.byType(ListView).last,
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通知とリマインド'));
+    await tester.pumpAndSettle();
+
+    // 許可する前は、テスト通知のボタンは出ない。
+    expect(find.text('テスト通知を送る'), findsNothing);
+    await tester.tap(find.text('通知を許可する'));
+    await tester.pumpAndSettle();
+    expect(find.text('通知を許可する'), findsNothing);
+    expect(find.textContaining('このページを開いている間だけ'), findsOneWidget);
+
+    await tester.tap(find.text('テスト通知を送る'));
+    await tester.pump();
+    expect(notifier.later, hasLength(1));
+    expect(find.text('5秒後にテスト通知が届きます'), findsOneWidget);
+
+    // 次の通知を待つタイマーを止めてから終える。
+    await tester.pumpWidget(const SizedBox());
+    sync.dispose();
+    await tester.pump(const Duration(seconds: 4));
+  });
+}
+
+/// 保存した中身を覚えておき、えらぶと [toPick] を返す窓口。
+class _FakeBackupFiles implements BackupFiles {
+  final saved = <String, String>{};
+  PickedBackup? toPick;
+
+  @override
+  Future<bool> save(String name, String content, {Rect? origin}) async {
+    saved[name] = content;
+    return true;
+  }
+
+  @override
+  Future<PickedBackup?> pick() async => toPick;
+}
+
+/// ブラウザ版のように、予約はできず、ボタンを押すと許可される窓口。
+class _BrowserLikeNotifier implements Notifier {
+  NotifyPermission state = NotifyPermission.notGranted;
+  final later = <PlannedNotice>[];
+
+  @override
+  bool get canSchedule => false;
+
+  @override
+  Future<NotifyPermission> init() async => state;
+
+  @override
+  Future<NotifyPermission> permission() async => state;
+
+  @override
+  Future<NotifyPermission> request() async => state = NotifyPermission.granted;
+
+  @override
+  Future<void> replaceSchedule(List<ScheduledNotice> notices) async {}
+
+  @override
+  Future<void> show(PlannedNotice notice, {required int id}) async {}
+
+  @override
+  Future<void> showLater(PlannedNotice notice, Duration delay) async =>
+      later.add(notice);
 }

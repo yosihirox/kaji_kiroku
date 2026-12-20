@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../domain/dates.dart';
 import '../../domain/models.dart';
 import '../../domain/notifications.dart';
+import '../../notify/notice_sync.dart';
+import '../../notify/notifier.dart';
 import '../widgets/common.dart';
 import '../widgets/store_scope.dart';
 
@@ -11,8 +13,8 @@ Route<void> notificationSettingsRoute() =>
 
 /// 通知とリマインドのこまかい設定。
 ///
-/// 試作版ではまだ端末に通知は届かないので、「この設定だと今日なにが届くか」を
-/// その場で確かめられるようにしている。
+/// 「やることのお知らせ」（朝のまとめ・期限の前・やり忘れ）は端末に届く。
+/// 「この設定だと今日なにが届くか」も、その場で確かめられるようにしている。
 class NotificationSettingsScreen extends StatelessWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -20,7 +22,6 @@ class NotificationSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final n = store.notifications;
     void update(NotificationSettings s) => store.updateNotifications(s);
 
@@ -58,33 +59,7 @@ class NotificationSettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
         children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.construction_rounded,
-                  color: scheme.onSecondaryContainer,
-                  size: 22,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'スマホに通知が届くのは、アプリ版になってからです。'
-                    'いまは設定を変えると、下の「今日届く通知」で届く内容を確かめられます。',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSecondaryContainer,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const _DeliveryCard(),
           SectionLabel('今日届く通知（${store.currentMember?.name ?? ''}さんの場合）'),
           _Preview(notices: store.plannedNotices),
           const SectionLabel('やることのお知らせ'),
@@ -173,6 +148,13 @@ class NotificationSettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+            child: Text(
+              'この4つは、家族それぞれのスマホとつながってから届きます。',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
           const SectionLabel('おやすみ時間'),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -246,6 +228,102 @@ class NotificationSettingsScreen extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 通知がこの端末に届くかどうかと、許可・テスト通知のボタン。
+class _DeliveryCard extends StatelessWidget {
+  const _DeliveryCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = NoticeScope.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final granted = sync.permission == NotifyPermission.granted;
+
+    final (IconData icon, String text) = switch (sync.permission) {
+      NotifyPermission.unsupported => (
+        Icons.notifications_off_outlined,
+        'この端末・ブラウザでは、通知を出せません。'
+            '下の「今日届く通知」で、届く内容を確かめられます。',
+      ),
+      NotifyPermission.notGranted => (
+        Icons.notifications_none_rounded,
+        '通知を受け取るには、許可が必要です。'
+            '「通知を許可する」を押しても変わらないときは、端末やブラウザの設定で'
+            'このアプリの通知をオンにしてください。',
+      ),
+      NotifyPermission.granted when sync.deliversInBackground => (
+        Icons.notifications_active_rounded,
+        '「やることのお知らせ」は、アプリを閉じていてもこの端末に届きます。',
+      ),
+      NotifyPermission.granted => (
+        Icons.notifications_active_rounded,
+        'ブラウザ版では、このページを開いている間だけ「やることのお知らせ」が届きます。'
+            '閉じていても届くのは、スマホアプリ版です。',
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: scheme.onSecondaryContainer, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (sync.permission != NotifyPermission.unsupported) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: granted
+                  ? FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final ok = await sync.sendTest();
+                        if (!context.mounted) return;
+                        showNotice(
+                          context,
+                          ok
+                              ? '${NoticeSync.testDelay.inSeconds}秒後にテスト通知が届きます'
+                              : 'テスト通知を出せませんでした',
+                        );
+                      },
+                      icon: const Icon(Icons.send_rounded, size: 18),
+                      label: const Text('テスト通知を送る'),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () async {
+                        final result = await sync.requestPermission();
+                        if (!context.mounted) return;
+                        if (result != NotifyPermission.granted) {
+                          showNotice(context, '通知が許可されませんでした');
+                        }
+                      },
+                      icon: const Icon(Icons.notifications_rounded, size: 18),
+                      label: const Text('通知を許可する'),
+                    ),
+            ),
+          ],
         ],
       ),
     );
